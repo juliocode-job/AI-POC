@@ -71,9 +71,9 @@ To ensure the client experiences zero interruption, the POC script includes nati
 
 ---
 
-## Part 2: Technology Cost Estimate (SME Model)
+## Part 2: Technology Cost Estimate (Full Report)
 
-This budget model is built for an SME hosting **20 meetings per month**, with an average duration of **60 minutes per meeting**.
+This budget model is built for an SME hosting **20 meetings per month**, with an average duration of **60 minutes per meeting** (totaling 20 hours of recording).
 
 ### 1. Assumptions & Cost Drivers
 
@@ -89,17 +89,32 @@ This budget model is built for an SME hosting **20 meetings per month**, with an
 *   **Gemini 3.5 Flash** (Primary): Input: **$1.50** | Output: **$9.00**
 *   **Gemini 2.5 Flash** (Fallback/Eco): Input: **$0.30** | Output: **$2.50**
 
-### 2. Monthly Cost Breakdown
+---
 
-Because the POC is designed to run locally using the Python script, **there are no workflow orchestrator licensing costs (like Zapier or Make.com)**.
+### 2. Comprehensive Cost Matrix
 
-| Service | Category | Gemini 3.5 Flash (Primary) | Gemini 2.5 Flash (Fallback/Eco) |
+We compare the three deployment models suitable for SMEs, showing how licenses and API costs vary based on execution infrastructure.
+
+| Cost Component | Option A: n8n Cloud (No-Code Cloud SaaS) | Option B: Self-Hosted n8n (VPS Deployment) | Option C: Local Script (Cron/Task Scheduler) |
 | :--- | :--- | :--- | :--- |
-| **Python Execution** | Orchestration & Script Run | $0.00 (Runs locally/no fees) | $0.00 (Runs locally/no fees) |
-| **Google Cloud (Gemini API)**| Audio Transcription & AI | Input: $1.39 / mtg<br>Output: $0.018 / mtg<br>**Total API: $1.41 / mtg**<br>**Total (20 mtgs): $28.20 / mo** | Input: $0.28 / mtg<br>Output: $0.005 / mtg<br>**Total API: $0.29 / mtg**<br>**Total (20 mtgs): $5.80 / mo** |
-| **Google Drive / Storage** | Storage | $0.00 (Existing Workspace storage) | $0.00 (Existing Workspace storage) |
-| **Total Recurring Cost** | | **$28.20 / month** | **$5.80 / month** |
+| **Orchestrator License** | **$20.00 / month**<br>*(n8n Cloud Starter plan, covers up to 2,500 runs/mo)* | **$0.00 / month**<br>*(n8n Community Edition is free & open-source)* | **$0.00 / month**<br>*(Local Python execution, no license fees)* |
+| **Server Hosting** | **$0.00**<br>*(Included in n8n Cloud)* | **$5.00 / month**<br>*(Basic DigitalOcean / Hetzner VPS)* | **$0.00**<br>*(Runs on existing local office computers)* |
+| **Gemini 3.5 Flash API** | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* |
+| **Google Drive Storage** | **$0.00**<br>*(Utilizes existing GSuite)* | **$0.00**<br>*(Utilizes existing GSuite)* | **$0.00**<br>*(Utilizes existing GSuite)* |
+| **Total Monthly Cost** | **$48.20 / month** | **$33.20 / month** | **$28.20 / month** |
 
-### 3. Cost Scalability Analysis (Variable Costs)
-*   **API Usage (Gemini)**: This scales linearly. If meeting volume increases to 50/month, the AI cost would be $70.50/month for Gemini 3.5 Flash or $14.50/month for Gemini 2.5 Flash.
-*   **Zero License Fees**: Running the logic in a Python script avoids the subscription traps of automation tools (which charge per task or step run), making it highly optimized for budget-conscious SMEs.
+*Note: If the system falls back to **Gemini 2.5 Flash**, the API cost drops to **$5.80 / month** for 20 meetings, reducing Option A total to **$25.80 / mo**, Option B to **$10.80 / mo**, and Option C to **$5.80 / mo**.*
+
+---
+
+### 3. Variable Costs & Scalability Analysis
+
+*   **Scaling with Volume**:
+    *   **n8n Cloud**: The $20.00 plan covers 2,500 executions. Since each meeting consumes 1 execution, volume can increase by 125x without upgrading the n8n license.
+    *   **Gemini API (Variable)**: Scales linearly at **$1.41 per meeting hour** (Gemini 3.5 Flash) or **$0.29 per meeting hour** (Gemini 2.5 Flash).
+*   **Storage Overhead**:
+    *   20 meetings/month creates approximately 600 MB of compressed raw audio recordings.
+    *   Standard Google Workspace accounts include 30 GB of storage per user, which can hold up to 50 months (over 4 years) of recording data before requiring additional cloud storage.
+*   **Maintenance Effort vs. Cost Trade-off**:
+    *   *Option A (n8n Cloud)* is highly recommended for PMEs as it offers zero infrastructure maintenance, automatic updates, and high reliability, justifying the extra $20/month.
+    *   *Option C (Local Script)* is the ultimate budget option, requiring only raw API usage payments ($28.20/mo max), but requires a local machine to remain powered on.
