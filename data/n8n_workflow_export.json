@@ -1,0 +1,418 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "fileCreated",
+        "folderId": "gdrive-raw-recordings-folder-id",
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "mimeType",
+            "webViewLink"
+          ]
+        }
+      },
+      "id": "d04a625a-4e20-4e32-9cb7-8e6d9b4c0a51",
+      "name": "Google Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [100, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={{$env.GEMINI_API_KEY}}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headers": {
+          "parameter": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"contents\": [{\"parts\": [{\"text\": \"Analyze the provided meeting recording transcript and generate a formatted transcript matching this exact style:\\n\\n1. METADATA HEADER:\\nSynthetic Transcript - {{$node[\\\"Google Drive Trigger\\\"].json[\\\"name\\\"]}}\\nCompany: [Detected Company Name]\\nIndustry: [Detected Industry Sectors]\\nMeeting Length: [Extract approximate meeting length]\\nParticipants:\\n- Name (Role/Title, Company Name)\\n\\n2. TIMED TRANSCRIPT BODY:\\nFor every speaker block, extract the start time from the audio timeline and format the turn exactly like this:\\n[MM:SS] Speaker Name:\\n[Speech content]\\n\\nDo not omit any speech. Keep the output clean.\"}]}]}"
+      },
+      "id": "e81d7398-38c2-4822-bc57-0bb9024f9f25",
+      "name": "Gemini - Generate Timed Transcript",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [320, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$node[\"Gemini - Generate Timed Transcript\"].json[\"error\"]}}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "c1f72e90-c24c-4a33-89bd-a0fa1103c8ad",
+      "name": "Check Transcript Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [540, 300]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "fileContent": "={{$node[\"Gemini - Generate Timed Transcript\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]}}",
+        "name": "=Transcript - {{$node[\"Google Drive Trigger\"].json[\"name\"]}}.txt",
+        "parents": [
+          "gdrive-transcripts-folder-id"
+        ]
+      },
+      "id": "a24a625a-4e20-4e32-9cb7-8e6d9b4c0a60",
+      "name": "Save Transcript to GDrive (Audit)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [760, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={{$env.GEMINI_API_KEY}}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headers": {
+          "parameter": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"contents\": [{\"parts\": [{\"text\": \"Analyze the following meeting transcript text and extract:\\n1. Executive Summary (max 3 sentences)\\n2. Exactly 3 key objectives\\n3. Exactly 3 actionable items (task, assignee, due date)\\n4. Next steps.\\n\\nReturn response strictly as a JSON object matching the requested schema.\\n\\nTranscript Content:\\n\" + $node[\"Gemini - Generate Timed Transcript\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]}]}], \"generationConfig\": {\"responseMimeType\": \"application/json\"}}"
+      },
+      "id": "e81d7398-38c2-4822-bc57-0bb9024f9f30",
+      "name": "Gemini - Extract Slide JSON",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [980, 200],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{$env.GEMINI_API_KEY}}",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headers": {
+          "parameter": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"contents\": [{\"parts\": [{\"text\": \"Analyze the following meeting transcript text and extract:\\n1. Executive Summary (max 3 sentences)\\n2. Exactly 3 key objectives\\n3. Exactly 3 actionable items (task, assignee, due date)\\n4. Next steps.\\n\\nReturn response strictly as a JSON object matching the requested schema.\\n\\nTranscript Content:\\n\" + $node[\"Gemini - Generate Timed Transcript\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]}]}], \"generationConfig\": {\"responseMimeType\": \"application/json\"}}"
+      },
+      "id": "b18a38c2-4e20-4e32-9cb7-0bb9024f9f25",
+      "name": "Gemini 2.5 Fallback JSON",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [760, 480],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$node[\"Gemini - Extract Slide JSON\"].json[\"error\"]}}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "c1f72e90-c24c-4a33-89bd-a0fa1103c8b5",
+      "name": "Check JSON Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1200, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$node[\"Gemini 2.5 Fallback JSON\"].json[\"error\"]}}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "a1f72e90-c24c-4a33-89bd-a0fa1103c8ad",
+      "name": "Check Fallback Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [980, 480]
+    },
+    {
+      "parameters": {
+        "operation": "copy",
+        "fileId": "google-slides-template-id",
+        "name": "=Meeting Recap - {{$node[\"Google Drive Trigger\"].json[\"name\"]}}",
+        "parents": [
+          "gdrive-draft-slides-folder-id"
+        ]
+      },
+      "id": "a24a625a-4e20-4e32-9cb7-8e6d9b4c0a52",
+      "name": "Duplicate Slides Template",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [1420, 200]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "presentationId": "={{$node[\"Duplicate Slides Template\"].json[\"id\"]}}",
+        "textReplacements": {
+          "values": [
+            {
+              "find": "{{executive_summary}}",
+              "replace": "={{JSON.parse($node[\"Check JSON Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"] || $node[\"Check Fallback Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]).executive_summary}}"
+            },
+            {
+              "find": "{{objectives}}",
+              "replace": "={{JSON.parse($node[\"Check JSON Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"] || $node[\"Check Fallback Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]).objectives.join('\\n')}}"
+            },
+            {
+              "find": "{{action_items}}",
+              "replace": "={{JSON.parse($node[\"Check JSON Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"] || $node[\"Check Fallback Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]).action_items.map(i => i.task + ' (Assignee: ' + i.assignee + ', Due: ' + i.due_date + ')').join('\\n')}}"
+            },
+            {
+              "find": "{{next_steps}}",
+              "replace": "={{JSON.parse($node[\"Check JSON Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"] || $node[\"Check Fallback Success\"].json[\"candidates\"][0][\"content\"][\"parts\"][0][\"text\"]).next_steps.join('\\n')}}"
+            }
+          ]
+        }
+      },
+      "id": "a24a625a-4e20-4e32-9cb7-8e6d9b4c0a53",
+      "name": "Populate Slides Text",
+      "type": "n8n-nodes-base.googleSlides",
+      "typeVersion": 1,
+      "position": [1640, 200]
+    },
+    {
+      "parameters": {
+        "channel": "meetings-recap",
+        "text": "=📊 *New Meeting Slide Draft Generated!*\n\n*Meeting Name*: {{$node[\"Google Drive Trigger\"].json[\"name\"]}}\n*Status*: Ready for Human Review\n*Review Link*: {{$node[\"Duplicate Slides Template\"].json[\"webViewLink\"]}}\n\n_Please review and approve the draft before sharing with clients._"
+      },
+      "id": "f51d7398-38c2-4822-bc57-0bb9024f9f26",
+      "name": "Slack Alert (Review)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1860, 200]
+    },
+    {
+      "parameters": {
+        "spreadsheetId": "audit-log-spreadsheet-id",
+        "sheetName": "Sheet1",
+        "columns": {
+          "values": [
+            {
+              "columnName": "Date",
+              "value": "={{new Date().toISOString()}}"
+            },
+            {
+              "columnName": "Meeting Name",
+              "value": "={{$node[\"Google Drive Trigger\"].json[\"name\"]}}"
+            },
+            {
+              "columnName": "Slide Link",
+              "value": "={{$node[\"Duplicate Slides Template\"].json[\"webViewLink\"]}}"
+            },
+            {
+              "columnName": "Model Used",
+              "value": "={{$node[\"Check JSON Success\"].json[\"id\"] ? 'Gemini 3.5 Flash' : 'Gemini 2.5 Flash'}}"
+            },
+            {
+              "columnName": "Status",
+              "value": "Success"
+            }
+          ]
+        }
+      },
+      "id": "g51d7398-38c2-4822-bc57-0bb9024f9f27",
+      "name": "Append Sheet Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [2080, 200]
+    },
+    {
+      "parameters": {
+        "channel": "tech-alerts",
+        "text": "=🚨 *CRITICAL ERROR: AI Meeting Workflow Failed!*\n\n*File*: {{$node[\"Google Drive Trigger\"].json[\"name\"]}}\n*Details*: All Gemini models and fallbacks failed to respond. High intervention required.\n*Status*: Fallback mock presentation generated."
+      },
+      "id": "e51d7398-38c2-4822-bc57-0bb9024f9f26",
+      "name": "Slack Tech Alert (Failure)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1200, 600]
+    }
+  ],
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Generate Timed Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Generate Timed Transcript": {
+      "main": [
+        [
+          {
+            "node": "Check Transcript Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Transcript Success": {
+      "main": [
+        [
+          {
+            "node": "Save Transcript to GDrive (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini 2.5 Fallback JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Transcript to GDrive (Audit)": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Extract Slide JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Extract Slide JSON": {
+      "main": [
+        [
+          {
+            "node": "Check JSON Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini 2.5 Fallback JSON": {
+      "main": [
+        [
+          {
+            "node": "Check Fallback Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Fallback Success": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Slides Template",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack Tech Alert (Failure)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check JSON Success": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Slides Template",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini 2.5 Fallback JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Slides Template": {
+      "main": [
+        [
+          {
+            "node": "Populate Slides Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Populate Slides Text": {
+      "main": [
+        [
+          {
+            "node": "Slack Alert (Review)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Alert (Review)": {
+      "main": [
+        [
+          {
+            "node": "Append Sheet Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
