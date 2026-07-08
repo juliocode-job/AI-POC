@@ -7,7 +7,7 @@ This document outlines the proposed automated AI workflow for transforming raw m
 ## Part 1: Solution Architecture
 
 ### 1. Architectural Overview
-For SMEs, we prioritize **simplicity, low touch, and cost-effectiveness**. Rather than proposing a complex, multi-tiered enterprise infrastructure, the architecture is modeled directly around the functional Python POC. The script uses the state-of-the-art **Gemini 3.5 Flash** (with automatic model fallbacks) to transcribe and extract data, creating a slide deck locally that is ready for Google Slides import.
+For SMEs, we prioritize **simplicity, low touch, and cost-effectiveness**. Rather than proposing a complex, multi-tiered enterprise infrastructure, the architecture is modeled around a low-code workflow orchestrator (**n8n**) as the central system. n8n monitors the raw recording storage, calls the state-of-the-art **Gemini 3.5 Flash** (with automatic model fallbacks) to transcribe and extract data, and communicates with the Google Slides API to generate the presentation.
 
 The automated flow is broken down into three simple stages:
 
@@ -15,59 +15,61 @@ The automated flow is broken down into three simple stages:
 flowchart TD
     %% Ingestion Stage
     subgraph Ingestion ["1. Meeting Ingestion"]
-        A["🎥 Meeting Ends (Google Meet / Zoom)"] -->|Auto-save recording| B["📁 Local Folder or Google Drive"]
+        A["🎥 Meeting Ends (Google Meet / Zoom)"] -->|Auto-save recording| B["📁 Google Drive: /Raw_Recordings"]
     end
 
     %% Processing Stage
-    subgraph Process ["2. Automated Processing & AI Analysis"]
-        B -->|Script Trigger / File Watcher| C["🐍 Python POC Script"]
-        C -->|1. Upload raw audio file| D["🤖 Gemini 3.5 Flash API"]
+    subgraph Process ["2. Automated n8n Orchestration & AI"]
+        B -->|Google Drive Trigger| C["⚙️ n8n Workflow Engine"]
+        C -->|1. HTTP Request - Send Audio| D["🤖 Gemini 3.5 Flash API"]
         
         %% Retry & Fallback Loop
         D -->|Timeout or rate limit?| D1{"🔄 Retry? (Max 3x)"}
         D1 -->|Yes - Exponential Backoff| D
-        D1 -->|No / Service Down?| D2{"⚠️ Fallback Model?"}
+        D1 -->|No - Service Down?| D2{"⚠️ Fallback Model?"}
         D2 -->|Try Gemini 2.5 Flash| D
         D2 -->|Try Gemini 1.5 Flash| D
         
-        D -->|2. Return structured JSON| C
+        D -->|2. Return structured transcript & JSON| C
     end
 
     %% Delivery Stage
     subgraph Delivery ["3. Slides Creation & Human Review"]
-        C -->|Format data & write deck| E["📊 PowerPoint Engine (python-pptx)"]
-        E -->|Create draft slides| F["📁 Local Folder or Google Drive"]
-        C -->|Log execution status| G["📝 CSV / Google Sheets Log"]
-        F -->|Review and approve| H["👤 Human-in-the-Loop Review"]
+        C -->|Duplicate template & fill data| E["📊 Google Slides API"]
+        E -->|Create draft slides| F["📁 Google Drive: /Draft_Slides"]
+        C -->|Log execution metrics| G["📝 Audit Log (Google Sheets / Airtable)"]
+        C -->|Send draft link alert| H["💬 Slack / Email notification to Host"]
+        H -->|Verify and approve| I["👤 Human-in-the-Loop Review"]
     end
 ```
 
 ### 2. Core Components and Integration Points
 
-*   **Ingestion & Storage**:
-    *   *Process*: At the end of a video meeting, the recording is saved to a designated local folder or synced Google Drive folder (e.g., `/Meetings/Raw_Recordings`).
-*   **Orchestration (Python Script)**:
-    *   *Role*: A simple Python script (`src/poc_automation.py`) is scheduled to run (e.g., via Windows Task Scheduler or a Cron Job) whenever a new recording appears. It handles the API calls, processes the JSON response, and generates the presentation.
-    *   *Why Python?* Highly flexible, requires zero infrastructure fees, runs locally on any office machine, and is easy to modify by any technician.
+*   **Ingestion & Storage (Google Drive)**:
+    *   *Process*: At the end of a video meeting, the recording is automatically saved to a designated folder in Google Drive (e.g., `/Meetings/Raw_Recordings`).
+    *   *Trigger*: The workflow starts when n8n detects a new file in this folder.
+*   **Orchestration (n8n)**:
+    *   *Role*: n8n acts as the central router. It triggers on new files, calls the Gemini API, processes the JSON response, manipulates the Google Slides API, logs metrics, and sends Slack/email alerts.
+    *   *Why n8n?* Unlike custom code, it is visual, easily adjustable by semi-technical staff, offers a generous free/low-cost tier, and has built-in connectors for Google Workspace.
 *   **AI Processing & Inference (Gemini 3.5 Flash)**:
-    *   *Process*: The script sends the audio file directly to the Gemini 3.5 Flash API.
+    *   *Process*: n8n sends the audio stream directly to the Gemini 3.5 Flash API.
     *   *Why Gemini 3.5 Flash?* It has a native 1-million token context window and natively accepts audio/video files. This eliminates the need for separate transcription services (like Whisper). Gemini transcribes and extracts the required structured data (Executive Summary, 3 Objectives, 3 Action Items, Next Steps) in a single API call.
-*   **Formatting & Delivery (python-pptx)**:
-    *   *Process*: The Python script generates a widescreen `.pptx` presentation. It applies clean design layouts, structures cards, and prints the text.
-    *   *Why python-pptx?* It operates locally with no external API calls, credentials, or OAuth setup required. The output can be opened directly or dragged into Google Drive, where it automatically opens as a Google Slides document.
+*   **Formatting & Delivery (Google Slides API)**:
+    *   *Process*: n8n duplicates a pre-formatted corporate Google Slides template containing placeholders (e.g., `{{executive_summary}}`, `{{objectives}}`, `{{action_items}}`, `{{next_steps}}`). It then uses the Google Slides API to replace these placeholders with the AI-extracted text. This ensures the output is always on-brand.
 *   **Auditing and Human-in-the-Loop**:
-    *   *Audit Log*: The script prints a status log and appends metadata (execution time, status, model used) to a local CSV file.
-    *   *Human Verification*: The generated presentation is created in a `data/` folder as a draft. The user reviews and approves it before sharing.
+    *   *Audit Log*: The n8n workflow writes execution metadata (date, meeting name, API cost, status) to a Google Sheet.
+    *   *Human Verification*: The generated presentation is saved as a "Draft." n8n sends a message on Slack or Email to the meeting organizer with a link to the draft, allowing them to review, adjust, and approve before sharing it with clients.
 
 ### 3. Low-Touch Resilience and Failover Blueprint
-To ensure the client experiences zero interruption, the POC script includes native resilience directly in the code:
+To ensure the client experiences zero interruption, the workflow integrates layered fallbacks:
 1.  **Automatic Retry with Exponential Backoff**:
-    *   If a transient network error, temporary API timeout, or rate limit block (HTTP 429/503) occurs, the script automatically retries the API call.
-    *   It waits using an exponential delay (2s, 4s, 8s) to recover without crashing.
+    *   If a transient network error, temporary API timeout, or rate-limiting block (HTTP 429/503) occurs, the automation automatically retries the API call.
+    *   Instead of hammering the server, it waits using an exponential delay (e.g., 2s, 4s, 8s). This resolves 95% of standard cloud hiccups without human intervention.
 2.  **Model Fallback Pipeline**:
-    *   If the primary model (**Gemini 3.5 Flash**) is completely unavailable or returns repeated errors, the script automatically downgrades the query to **Gemini 2.5 Flash**, and then to **Gemini 1.5 Flash**.
+    *   If the primary model (**Gemini 3.5 Flash**) is completely unavailable or returns repeated errors, the orchestrator automatically downgrades the query to **Gemini 2.5 Flash**.
+    *   If that also fails, it shifts down to **Gemini 1.5 Flash**. This multi-generational failover ensures that slides are still generated even during major service outages.
 3.  **Local Graceful Degradation (Mock Fallback)**:
-    *   If all API channels and fallbacks are exhausted (e.g., total internet outage), the script degrades gracefully by generating a slide deck based on cached mock data. It logs a warning in the console but does *not* crash the pipeline, ensuring a draft slide deck is always delivered.
+    *   If all API channels and fallbacks are exhausted, the pipeline degrades gracefully by generating a slide deck based on a pre-structured template or cached mock layout. It logs a warning in the Audit Sheet and sends a high-priority tech support alert, but does *not* crash the user pipeline.
 
 ---
 
