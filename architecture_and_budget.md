@@ -1,13 +1,13 @@
 # Solution Architecture and Technology Budget
 
-This document outlines the proposed automated AI workflow for transforming raw meeting recordings into structured Google Slides presentations, tailored specifically for Small and Medium-sized Enterprises (SMEs) with a focus on a concise, minimal-complexity POC.
+This document outlines the proposed automated AI workflow for transforming raw meeting recordings into structured Google Slides presentations, tailored specifically for Small and Medium-sized Enterprises (SMEs) using **n8n** as the orchestrator.
 
 ---
 
 ## Part 1: Solution Architecture
 
 ### 1. Architectural Overview
-For SMEs, we prioritize **simplicity, low touch, and cost-effectiveness**. Rather than proposing a complex, multi-tiered enterprise infrastructure, the architecture is modeled around a low-code workflow orchestrator (**n8n**) as the central system. n8n monitors the raw recording storage, calls the state-of-the-art **Gemini 3.5 Flash** (with automatic model fallbacks) to transcribe and extract data, and communicates with the Google Slides API to generate the presentation.
+For SMEs, we prioritize **simplicity, low touch, and cost-effectiveness**. Rather than proposing a complex, custom-coded infrastructure, the architecture is modeled around a low-code workflow orchestrator (**n8n**) as the central system. n8n monitors the raw recording storage in Google Drive, calls the state-of-the-art **Gemini 3.5 Flash** (with automatic model fallbacks) to transcribe and extract data, and communicates with the Google Slides API to generate the presentation.
 
 The automated flow is broken down into three simple stages:
 
@@ -49,10 +49,10 @@ flowchart TD
     *   *Process*: At the end of a video meeting, the recording is automatically saved to a designated folder in Google Drive (e.g., `/Meetings/Raw_Recordings`).
     *   *Trigger*: The workflow starts when n8n detects a new file in this folder.
 *   **Orchestration (n8n)**:
-    *   *Role*: n8n acts as the central router. It triggers on new files, calls the Gemini API, processes the JSON response, manipulates the Google Slides API, logs metrics, and sends Slack/email alerts.
+    *   *Role*: n8n acts as the central router. It triggers on new files, calls the Gemini API (HTTP Request nodes), processes the JSON response, manipulates the Google Slides API, logs metrics, and sends Slack/email alerts.
     *   *Why n8n?* Unlike custom code, it is visual, easily adjustable by semi-technical staff, offers a generous free/low-cost tier, and has built-in connectors for Google Workspace.
 *   **AI Processing & Inference (Gemini 3.5 Flash)**:
-    *   *Process*: n8n sends the audio stream directly to the Gemini 3.5 Flash API.
+    *   *Process*: n8n sends the audio stream directly to the Gemini 3.5 Flash API via HTTP.
     *   *Why Gemini 3.5 Flash?* It has a native 1-million token context window and natively accepts audio/video files. This eliminates the need for separate transcription services (like Whisper). Gemini transcribes and extracts the required structured data (Executive Summary, 3 Objectives, 3 Action Items, Next Steps) in a single API call.
 *   **Formatting & Delivery (Google Slides API)**:
     *   *Process*: n8n duplicates a pre-formatted corporate Google Slides template containing placeholders (e.g., `{{executive_summary}}`, `{{objectives}}`, `{{action_items}}`, `{{next_steps}}`). It then uses the Google Slides API to replace these placeholders with the AI-extracted text. This ensures the output is always on-brand.
@@ -95,17 +95,17 @@ This budget model is built for an SME hosting **20 meetings per month**, with an
 
 ### 2. Comprehensive Cost Matrix
 
-We compare the three deployment models suitable for SMEs, showing how licenses and API costs vary based on execution infrastructure.
+We compare the two deployment models suitable for SMEs, showing how licenses and API costs vary based on execution infrastructure.
 
-| Cost Component | Option A: n8n Cloud (No-Code Cloud SaaS) | Option B: Self-Hosted n8n (VPS Deployment) | Option C: Local Script (Cron/Task Scheduler) |
-| :--- | :--- | :--- | :--- |
-| **Orchestrator License** | **$20.00 / month**<br>*(n8n Cloud Starter plan, covers up to 2,500 runs/mo)* | **$0.00 / month**<br>*(n8n Community Edition is free & open-source)* | **$0.00 / month**<br>*(Local Python execution, no license fees)* |
-| **Server Hosting** | **$0.00**<br>*(Included in n8n Cloud)* | **$5.00 / month**<br>*(Basic DigitalOcean / Hetzner VPS)* | **$0.00**<br>*(Runs on existing local office computers)* |
-| **Gemini 3.5 Flash API** | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* |
-| **Google Drive Storage** | **$0.00**<br>*(Utilizes existing GSuite)* | **$0.00**<br>*(Utilizes existing GSuite)* | **$0.00**<br>*(Utilizes existing GSuite)* |
-| **Total Monthly Cost** | **$48.20 / month** | **$33.20 / month** | **$28.20 / month** |
+| Cost Component | Option A: n8n Cloud (No-Code Cloud SaaS) | Option B: Self-Hosted n8n (VPS Deployment) |
+| :--- | :--- | :--- |
+| **Orchestrator License** | **$20.00 / month**<br>*(n8n Cloud Starter plan, covers up to 2,500 runs/mo)* | **$0.00 / month**<br>*(n8n Community Edition is free & open-source)* |
+| **Server Hosting** | **$0.00**<br>*(Included in n8n Cloud)* | **$5.00 / month**<br>*(Basic DigitalOcean / Hetzner VPS)* |
+| **Gemini 3.5 Flash API** | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* | **$28.20 / month**<br>*($1.41 per 1h meeting × 20)* |
+| **Google Drive Storage** | **$0.00**<br>*(Utilizes existing Workspace)* | **$0.00**<br>*(Utilizes existing Workspace)* |
+| **Total Monthly Cost** | **$48.20 / month** | **$33.20 / month** |
 
-*Note: If the system falls back to **Gemini 2.5 Flash**, the API cost drops to **$5.80 / month** for 20 meetings, reducing Option A total to **$25.80 / mo**, Option B to **$10.80 / mo**, and Option C to **$5.80 / mo**.*
+*Note: If the system falls back to **Gemini 2.5 Flash**, the API cost drops to **$5.80 / month** for 20 meetings, reducing Option A total to **$25.80 / mo** and Option B to **$10.80 / mo**.*
 
 ---
 
@@ -118,5 +118,5 @@ We compare the three deployment models suitable for SMEs, showing how licenses a
     *   20 meetings/month creates approximately 600 MB of compressed raw audio recordings.
     *   Standard Google Workspace accounts include 30 GB of storage per user, which can hold up to 50 months (over 4 years) of recording data before requiring additional cloud storage.
 *   **Maintenance Effort vs. Cost Trade-off**:
-    *   *Option A (n8n Cloud)* is highly recommended for PMEs as it offers zero infrastructure maintenance, automatic updates, and high reliability, justifying the extra $20/month.
-    *   *Option C (Local Script)* is the ultimate budget option, requiring only raw API usage payments ($28.20/mo max), but requires a local machine to remain powered on.
+    *   *Option A (n8n Cloud)* is highly recommended for SMEs as it offers zero infrastructure maintenance, automatic updates, and high reliability, justifying the extra $20/month.
+    *   *Option B (Self-Hosted n8n)* reduces recurring monthly costs to $33.20 but requires initial setup and basic VPS maintenance by a technical resource.
